@@ -212,9 +212,32 @@ Steps (Railway/Render, either is essentially identical here):
 ## 12. What needs to stay running 24/7
 
 - **API service** — receives webhooks. If it's down, inbound events and responses queue up at your webhook source (per that source's own retry behavior) but nothing is lost once it's back — Postgres already has whatever was successfully delivered.
-- **Worker service** — sweeps for breaches. If it's down, no new breaches are *detected or notified* until it's back up, but no data is lost: `deadline_at` is a timestamp in Postgres, not a running timer. When the worker restarts, its very first tick immediately catches up on anything that breached while it was down.
+- **Worker (or in-process worker loop)** — sweeps for breaches. If it's down, no new breaches are *detected or notified* until it's back up, but no data is lost: `deadline_at` is a timestamp in Postgres, not a running timer. When it restarts, its very first tick immediately catches up on anything that breached while it was down.
 - **PostgreSQL** — must be durable/managed (a real hosted Postgres, not a container that gets wiped). This is the only genuinely stateful piece.
-- Your laptop, Claude Code, and this terminal do **not** need to stay open — once deployed, all three pieces above run entirely on the cloud platform.
+- Your laptop, Claude Code, and this terminal do **not** need to stay open — once deployed, everything above runs entirely on the cloud platform.
+
+### Free-tier caveat (Render)
+
+Render's free plan has no separate Background Worker tier, so this project's
+`render.yaml` runs the SLA breach-sweep loop *inside* the API process
+(`RUN_WORKER_IN_PROCESS=true`) instead of as a second service — see
+`src/workers/slaWorker.ts`'s `startWorkerLoop()` and `src/api/server.ts`.
+
+The tradeoff: Render's free web services auto-sleep after ~15 minutes with no
+inbound HTTP traffic. While asleep, the sweep loop isn't running either, so a
+breach that occurs during a fully idle period won't be detected/notified until
+the next inbound request wakes the service back up (Render's cold-start is
+typically 30–60s). **No data is ever lost** — `deadline_at` is a timestamp in
+Postgres regardless — but detection can be *late* during a quiet spell.
+
+If exact-to-the-second breach detection at all hours matters more than staying
+on the free tier, two options, in order of effort:
+- Point a free external uptime monitor (e.g. UptimeRobot, cron-job.org) at
+  `GET /health` every 5–10 minutes — keeps the service from ever fully sleeping.
+- Upgrade the service to Render's Starter plan and split the worker back out
+  as its own Background Worker service (set `RUN_WORKER_IN_PROCESS=false`,
+  add a second service running `npm run start:worker` — this is exactly the
+  two-service architecture described in section 2, no code changes needed).
 
 ## 13. How retries work
 

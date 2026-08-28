@@ -65,7 +65,6 @@ async function sendPendingBreachNotifications(): Promise<void> {
 
 const WORKER_NAME = 'sla-worker';
 let running = false;
-let shuttingDown = false;
 
 async function recordHeartbeat(error: unknown): Promise<void> {
   await pool
@@ -100,32 +99,36 @@ export async function tick(): Promise<void> {
   }
 }
 
-function startLoop() {
+/**
+ * Starts the poll loop and returns a stop function. Does NOT register its own
+ * process signal handlers or close the DB pool — callers own their own process
+ * lifecycle (see the standalone bootstrap below, or src/api/server.ts when the
+ * worker is run in-process alongside the API on a single-service deployment).
+ */
+export function startWorkerLoop(): () => Promise<void> {
   logger.info({ pollIntervalMs: env.WORKER_POLL_INTERVAL_MS }, 'SLA worker starting');
-  const interval = setInterval(() => {
-    if (!shuttingDown) void tick();
-  }, env.WORKER_POLL_INTERVAL_MS);
-
+  const interval = setInterval(() => void tick(), env.WORKER_POLL_INTERVAL_MS);
   void tick(); // run immediately on boot instead of waiting for first interval
 
-  const shutdown = async (signal: string) => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    logger.info({ signal }, 'SLA worker shutting down gracefully');
+  return async function stop() {
     clearInterval(interval);
-    // Let an in-flight tick finish rather than killing it mid-transaction.
     for (let i = 0; i < 100 && running; i++) {
       await new Promise((r) => setTimeout(r, 100));
     }
+  };
+}
+
+// Standalone bootstrap: only runs when this file is executed directly
+// (`node dist/workers/slaWorker.js`), e.g. if you choose to run the worker as
+// its own always-on process/service instead of merging it into the API.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const stop = startWorkerLoop();
+  const shutdown = async (signal: string) => {
+    logger.info({ signal }, 'SLA worker shutting down gracefully');
+    await stop();
     await pool.end();
     process.exit(0);
   };
-
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
-}
-
-// Only auto-start when executed directly (not when imported by tests).
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  startLoop();
 }

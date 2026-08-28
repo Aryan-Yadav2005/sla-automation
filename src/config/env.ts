@@ -18,6 +18,14 @@ const envSchema = z.object({
 
   SLA_MINUTES: z.coerce.number().int().positive().default(5),
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(15000),
+  // Set true to run the SLA breach-sweep loop inside the API process itself —
+  // for single-service deployments (e.g. a host with no separate background
+  // worker tier). Leave false when running `start:worker` as its own process.
+  RUN_WORKER_IN_PROCESS: z
+    .string()
+    .optional()
+    .default('false')
+    .transform((v) => v === 'true' || v === '1'),
 
   INBOUND_WEBHOOK_SECRET: z.string().optional().default(''),
   RESPONSE_WEBHOOK_SECRET: z.string().optional().default(''),

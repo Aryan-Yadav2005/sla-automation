@@ -3,6 +3,8 @@ import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { registerWebhookRoutes } from './routes/webhook.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { startWorkerLoop } from '../workers/slaWorker.js';
+import { pool } from '../db/pool.js';
 
 export function buildServer() {
   const app = Fastify({ loggerInstance: logger as any });
@@ -34,9 +36,22 @@ async function main() {
     process.exit(1);
   }
 
+  // Single-service deployments (e.g. a host with no separate background-worker
+  // tier) run the SLA breach sweep inside this same process. Note this means
+  // the sweep only runs while the process is warm — if the host puts an idle
+  // web service to sleep, breach detection pauses until the next request wakes
+  // it. The SLA deadline itself is unaffected either way: it's a timestamp in
+  // Postgres, so nothing is lost, only detection is delayed.
+  const stopWorker = env.RUN_WORKER_IN_PROCESS ? startWorkerLoop() : null;
+  if (stopWorker) {
+    logger.info('SLA worker loop running in-process alongside the API');
+  }
+
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'API server shutting down gracefully');
+    if (stopWorker) await stopWorker();
     await app.close();
+    await pool.end();
     process.exit(0);
   };
   process.on('SIGTERM', () => void shutdown('SIGTERM'));

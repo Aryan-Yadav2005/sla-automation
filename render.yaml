@@ -23,37 +23,16 @@ services:
         value: "5"
       - key: WORKER_POLL_INTERVAL_MS
         value: "15000"
+      # Render's free plan has no separate background-worker tier, so the SLA
+      # breach-sweep loop runs inside this same web service process. See the
+      # README's "Free-tier caveat" section for what this trades off.
+      - key: RUN_WORKER_IN_PROCESS
+        value: "true"
       - key: INBOUND_WEBHOOK_SECRET
         sync: false
       - key: RESPONSE_WEBHOOK_SECRET
         sync: false
       - key: HOST
         value: "0.0.0.0"
-      - key: LOG_LEVEL
-        value: "info"
-
-  - type: worker
-    name: sla-automation-worker
-    runtime: node
-    plan: free
-    buildCommand: npm install && npm run build
-    startCommand: npm run start:worker
-    envVars:
-      - key: DATABASE_URL
-        sync: false
-      - key: CLICKUP_API_TOKEN
-        sync: false
-      - key: CLICKUP_WORKSPACE_ID
-        value: "90161489265"
-      - key: CLICKUP_SPACE_ID
-        value: "90166351055"
-      - key: CLICKUP_LIST_ID
-        value: "901616687657"
-      - key: CLICKUP_DEFAULT_ASSIGNEE_IDS
-        value: "100566705,90776523"
-      - key: SLA_MINUTES
-        value: "5"
-      - key: WORKER_POLL_INTERVAL_MS
-        value: "15000"
       - key: LOG_LEVEL
         value: "info"
