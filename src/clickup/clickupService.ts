@@ -7,6 +7,17 @@ import { formatDuration } from '../sla/slaEngine.js';
 // ClickUp priority levels: 1 = Urgent, 2 = High, 3 = Normal, 4 = Low.
 const PRIORITY_URGENT = 1;
 
+function getDefaultAssigneeIds(): number[] {
+  return env.CLICKUP_DEFAULT_ASSIGNEE_IDS.split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+    .map(Number);
+}
+
+function resolveAssigneeIds(assigneeId?: string | null): number[] {
+  return assigneeId ? [Number(assigneeId)] : getDefaultAssigneeIds();
+}
+
 export interface CreateTaskParams {
   lead: Pick<Lead, 'prospect_name' | 'prospect_email' | 'company' | 'source' | 'external_lead_id'>;
   deadlineAt: Date;
@@ -16,7 +27,7 @@ export interface CreateTaskParams {
 export async function createLeadTask(params: CreateTaskParams): Promise<ClickUpTask> {
   const { lead, deadlineAt, assigneeId } = params;
   const name = `New lead: ${lead.prospect_name ?? lead.prospect_email ?? lead.external_lead_id}`;
-  const assignee = assigneeId || env.CLICKUP_DEFAULT_ASSIGNEE_ID;
+  const assignees = resolveAssigneeIds(assigneeId);
 
   const description = [
     `**Source:** ${lead.source}`,
@@ -34,7 +45,7 @@ export async function createLeadTask(params: CreateTaskParams): Promise<ClickUpT
     description,
     priority: PRIORITY_URGENT,
   };
-  if (assignee) body.assignees = [Number(assignee)];
+  if (assignees.length) body.assignees = assignees;
 
   const res = await clickupHttp.post(`/list/${env.CLICKUP_LIST_ID}/task`, body);
   logger.info({ taskId: res.data.id, leadId: lead.external_lead_id }, 'Created ClickUp task for lead');
@@ -62,11 +73,11 @@ export async function markTaskSlaBreached(
 
   await clickupHttp.put(`/task/${taskId}`, { priority: PRIORITY_URGENT });
 
-  const assignee = assigneeId || env.CLICKUP_DEFAULT_ASSIGNEE_ID;
-  if (assignee) {
-    // Re-asserting the assignee (rather than assuming it's already set) is what
-    // actually triggers a ClickUp notification to the responsible person.
-    await clickupHttp.put(`/task/${taskId}`, { assignees: { add: [Number(assignee)], rem: [] } });
+  const assignees = resolveAssigneeIds(assigneeId);
+  if (assignees.length) {
+    // Re-asserting the assignees (rather than assuming they're already set) is what
+    // actually triggers a ClickUp notification to the responsible people.
+    await clickupHttp.put(`/task/${taskId}`, { assignees: { add: assignees, rem: [] } });
   }
 
   await appendCommentSafely(

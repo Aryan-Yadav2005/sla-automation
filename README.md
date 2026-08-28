@@ -90,7 +90,7 @@ Copy `.env.example` to `.env` and fill in real values. Never commit `.env`.
 | `CLICKUP_WORKSPACE_ID` | yes | ClickUp workspace/team id |
 | `CLICKUP_LIST_ID` | yes | List where lead tasks are created |
 | `CLICKUP_SPACE_ID`, `CLICKUP_FOLDER_ID` | no | Only needed if you extend task lookup/creation to be space/folder-scoped |
-| `CLICKUP_DEFAULT_ASSIGNEE_ID` | no | Fallback assignee when a lead has no known owner |
+| `CLICKUP_DEFAULT_ASSIGNEE_IDS` | no | Comma-separated fallback assignee(s) when a lead has no known owner |
 | `CLICKUP_FIELD_SLA_STATUS` / `_DEADLINE` / `_RESPONSE_TIME` | no | Custom Field IDs, enables structured SLA fields on the task |
 | `SLA_MINUTES` | no (default 5) | SLA window length |
 | `WORKER_POLL_INTERVAL_MS` | no (default 15000) | How often the worker checks for breaches — a polling cadence, not the SLA timer |

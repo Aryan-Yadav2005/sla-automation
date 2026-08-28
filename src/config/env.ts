@@ -9,7 +9,8 @@ const envSchema = z.object({
   CLICKUP_SPACE_ID: z.string().optional().default(''),
   CLICKUP_FOLDER_ID: z.string().optional().default(''),
   CLICKUP_LIST_ID: z.string().min(1, 'CLICKUP_LIST_ID is required'),
-  CLICKUP_DEFAULT_ASSIGNEE_ID: z.string().optional().default(''),
+  // Comma-separated ClickUp user IDs, e.g. "100566705,90776523"
+  CLICKUP_DEFAULT_ASSIGNEE_IDS: z.string().optional().default(''),
 
   CLICKUP_FIELD_SLA_STATUS: z.string().optional().default(''),
   CLICKUP_FIELD_SLA_DEADLINE: z.string().optional().default(''),
